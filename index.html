@@ -1,0 +1,137 @@
+<!doctype html><html lang=nl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><meta name=apple-mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-status-bar-style content=black-translucent><meta name=theme-color content="#100e25"><link rel=apple-touch-icon sizes=180x180 href="apple-touch-icon.png"><title>VoltPaws</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(ellipse at top,#352465,#0b0a1e 74%);color:white;font: bold 14px system-ui;height:100dvh;padding:max(7px,env(safe-area-inset-top)) 10px max(7px,env(safe-area-inset-bottom));display:grid;grid-template-rows:100%;place-items:center}
+main{width:min(100%,480px);height:100%;min-height:0;display:grid;grid-template-rows:46px 43px 1fr 44px clamp(95px,17dvh,154px);gap:5px}
+header,section,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
+strong{font:1000 italic 26px Arial;letter-spacing:-1.6px;color:#ffbb40;text-shadow:0 3px #cc471c,0 5px #090720;margin-right:auto}i{color:white;text-shadow:0 3px #7760e7,0 5px #090720}
+button{color:white;border:1px solid #ffffff26;box-shadow:inset 0 2px #ffffff20,0 3px #080718;background:linear-gradient(#413972,#252047);font:800 14px system-ui;height:42px;min-width:44px;border-radius:14px;cursor:pointer}
+button:active{transform:translateY(2px);filter:brightness(1.4)}
+section{padding:0 7px;font:900 18px monospace;color:#ffce66}
+small{display:block;color:#beb6f0;font:800 10px system-ui;letter-spacing:1.5px}
+article{min-height:0;display:grid;place-items:center;position:relative;container-type:size}
+canvas{width:min(100cqw,78.94cqh);aspect-ratio:15/19;border-radius:18px;box-shadow:0 0 0 3px #554581,0 6px 0 3px #050413,0 0 28px #8755ff40}
+nav button{flex:1;font-size:13px}nav{margin-top:5px}
+footer{justify-content:space-around}
+#pad{width:53%;height:100%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);background:radial-gradient(#393068,transparent 65%)}
+#pad button{height:100%;font-size:21px;border-radius:12px}
+#pulse,#go{background:linear-gradient(#fff19c,#ffb530 47%,#ff801a);color:#441938;text-shadow:0 1px #fff5a2;box-shadow:inset 0 3px #fff9,0 4px #a44223,0 7px #08081d}
+#pulse{height:min(90%,110px);aspect-ratio:1;border-radius:50%;font-size:16px}
+#panel{position:absolute;background:#15102cf5;border:2px solid #7760c2;border-radius:24px;padding:17px;width:min(88%,320px);text-align:center;box-shadow:0 14px 40px #000b}
+h2{margin:0;color:#ffcc63;font-size:24px}p{line-height:1.45;color:#eeeaff;margin:10px 0 15px}
+#panel button{width:100%;margin:4px 0}#maps{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.pixel{font-family:monospace}.pixel canvas{image-rendering:pixelated}.pixel button,.pixel canvas{border-radius:4px}
+</style>
+<main><header><strong>VOLT<i>PAWS</i></strong><button id=sound>♫</button><button id=pause>Ⅱ</button></header>
+<section><div><small>SCORE</small><span id=score></span></div><div><small>RECORD</small><span id=best></span></div><div style="color:#67fffa"><small>KRISTAL</small><span id=count></span></div><div style="color:#ff627f" id=life></div></section>
+<article><canvas id=c></canvas><div id=panel></div></article>
+<nav><button id=styleBtn></button><button id=theme></button><button id=mapBtn></button></nav>
+<footer><div id=pad><button style="grid-column:2" data-d=0>▲</button><button style="grid-area:2/1" data-d=3>◀</button><button style="grid-area:2/3" data-d=1>▶</button><button style="grid-area:3/2" data-d=2>▼</button></div><button id=pulse></button></footer></main>
+<script>
+const $=id=>document.getElementById(id),C=$('c'),g=C.getContext('2d'),D=[-15,1,15,-1],names=['Circuit','Koraal','Tunnel','Reactor','Kooi','Labyrint','Vortex','Eclipse'],colors=['#8961ff','#00ceb7','#fa5088','#439fff'],titles=['Neon','Lagune','Kers','IJs'],start=262,gate=22
+let pixel=false,pal=0,lvl=0,points=0,hp=3,record=0,grid,loot,hero,bots,want=-1,mode='',cool=0,shield=0,time=0,fx=[],mute=false,audio,ring,seed,total
+try{record=+localStorage.voltBest||0;pixel=localStorage.vpixel=='1';pal=+localStorage.vpal||0}catch{}
+function tone(f,d=.08){if(mute||!audio)return;let o=audio.createOscillator(),v=audio.createGain();o.type='triangle';o.frequency.value=f;v.gain.value=.12;v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
+function unlock(){try{audio??=new AudioContext();audio.resume()}catch{}}
+document.addEventListener('pointerdown',unlock)
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+function board(){
+seed=5729+lvl*811;grid=Array(285).fill(0)
+let stack=[16];grid[16]=1
+while(stack.length){let a=stack.at(-1),opts=D.filter(d=>{let b=a+d*2;return b>=16&&b<=268&&Math.abs(a%15-b%15)<=2&&!grid[b]})
+if(!opts.length){stack.pop();continue}
+let d=opts[Math.floor(rand()*opts.length)];grid[a+d]=grid[a+2*d]=1;stack.push(a+2*d)}
+for(let a=16;a<=268;a+=2){if(!grid[a])continue
+let walls=D.filter(d=>!grid[a+d]&&grid[a+2*d]&&Math.abs(a%15-(a+2*d)%15)<=2)
+if(walls.length&&(walls.length>=3||rand()<.52-lvl*.03))grid[a+walls[Math.floor(rand()*walls.length)]]=1}
+for(let x=1;x<14;x++)grid[15+x]=grid[255+x]=1
+loot=new Set(grid.flatMap((v,k)=>v&&k!=start&&k!=gate&&rand()<.34?[k]:[]));total=loot.size;fx=[];reset()}
+function unit(a){return {a,b:a,t:0,d:-1,stun:0}}
+function reset(){hero=unit(start);bots=[16,148,28,136,142].slice(0,2+Math.floor(lvl/2)).map(unit);want=-1;shield=2.2;cool=0;ring=null}
+function dist(a){let q=[a],r=[];r[a]=0;for(let p of q)for(let d of D)if(grid[p+d]&&r[p+d]==null){r[p+d]=r[p]+1;q.push(p+d)}return r}
+function pos(u){return [u.a%15+.5+(u.b%15-u.a%15)*u.t,Math.floor(u.a/15)+.5+(Math.floor(u.b/15)-Math.floor(u.a/15))*u.t]}
+function move(u,s,i){
+if(u.a==u.b){
+let d=u.d,a=u.a
+if(i<0){if(grid[a+D[want]]){d=want;want=-1}}
+else{let opts=[0,1,2,3].filter(k=>grid[a+D[k]]);if(opts.length>1)opts=opts.filter(k=>k!=(d+2)%4||d<0)
+let target=hero.b;if(i==1||i==4)for(let n=0;n<3&&grid[target+D[hero.d]];n++)target+=D[hero.d]
+if(i==3&&loot.size)target=[...loot][0]
+let r=dist(target);if(Math.random()>(i==2?.78:.19))opts.sort((x,y)=>r[a+D[x]]-r[a+D[y]])
+else opts.reverse();d=opts[0]}
+if(!grid[a+D[d]])return
+u.d=d;u.b=a+D[d]}
+u.t+=s;if(u.t>=1){u.a=u.b;u.t=0}}
+function add(n){points+=n;if(points>record){record=points;try{localStorage.voltBest=points}catch{}}}
+function burst(u,col){let [x,y]=pos(u);for(let n=0;n<14;n++)fx.push({x,y,v:Math.random()*7,w:Math.random()*4+1,t:.36,col})}
+function blast(){if(mode!='play'||cool>0)return;cool=5;shield=Math.max(shield,.8);ring={p:pos(hero),t:0};tone(125,.4)
+for(let b of bots)if(distance(b,hero)<4.5){b.stun=3;burst(b,'#69ffff');add(50)}}
+function distance(a,b){let [x,y]=pos(a),[X,Y]=pos(b);return Math.hypot(x-X,y-Y)}
+function tick(dt){
+cool=Math.max(0,cool-dt);shield-=dt;if(ring)ring.t+=dt
+move(hero,dt*5.7,-1)
+if(loot.delete(hero.a)){add(100);burst(hero,'#57fff7');tone(490+loot.size%5*80);cool=Math.max(0,cool-.25);if(!loot.size)tone(1100,.5)}
+if(hero.a==gate&&!loot.size){add(500*hp);show(lvl==7?'win':'next');return}
+for(let [i,b] of bots.entries()){b.stun-=dt;if(b.stun>0)continue;move(b,dt*(2.45+lvl*.18+i*.09),i)
+if(shield<=0&&distance(hero,b)<.71){tone(75,.6);hp--;if(hp){reset();show('hit')}else show('end');return}}
+for(let f of fx){f.t-=dt;f.x+=Math.cos(f.v)*f.w*dt;f.y+=Math.sin(f.v)*f.w*dt}fx=fx.filter(f=>f.t>0)}
+let S,back
+function box(x,y,w,h,r,col){g.fillStyle=col;if(pixel)g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));else{g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}}
+function shine(y,h,col){if(pixel)return col;let a=g.createLinearGradient(0,y,0,y+h);['#fff',col,col,'#110936'].forEach((v,i)=>a.addColorStop([0,.24,.63,1][i],v));return a}
+function skin(){
+S=pixel?16:64;C.width=S*15;C.height=S*19;document.body.classList.toggle('pixel',pixel)
+$('styleBtn').textContent=pixel?'▦ 16-bit':'✦ Gloss';$('theme').textContent='◈ '+titles[pal];$('mapBtn').textContent='▤ Baan '+(lvl+1)
+box(0,0,C.width,C.height,0,'#0c0921')
+grid.forEach((v,k)=>{let x=k%15*S,y=Math.floor(k/15)*S
+if(v){box(x+1,y+1,S-2,S-2,5,'#161334');return}
+let col=colors[pal];box(x+1,y+1,S-2,S-2,14,shine(y,S,col));box(x+S*.09,y+S*.13,S*.82,S*.68,11,'#13083677');box(x+S*.14,y+S*.16,S*.72,S*.08,3,'#ffffff80');box(x+S*.15,y+S*.69,S*.7,S*.06,2,col)})
+back=document.createElement('canvas');back.width=C.width;back.height=C.height;back.getContext('2d').drawImage(C,0,0)
+try{localStorage.vpixel=+pixel;localStorage.vpal=pal}catch{}}
+function sprite(u,i){
+let [x,y]=pos(u),cat=i<0,col=cat?'#ff8b13':u.stun>0?'#62caff':['#ff3059','#a4ef27','#ff54ef','#ffee51','#ae75ff'][i]
+g.save();g.translate(Math.round(x*S),Math.round(y*S+Math.sin(time*8+i)*S*.045))
+if(cat&&shield>0){g.strokeStyle='#69ffff';g.lineWidth=S*.05;g.beginPath();g.arc(0,0,S*.59,0,7);g.stroke()}
+if(!pixel){g.shadowColor=col;g.shadowBlur=10}
+for(let j of [-1,1]){
+g.save();g.scale(j,1)
+if(cat){g.beginPath();g.moveTo(S*.1,-S*.26);g.lineTo(S*.42,-S*.61);g.lineTo(S*.43,-S*.08);g.fillStyle=col;g.fill()}
+else for(let k=0;k<3;k++)box(.29*S,(k*.32-.4+Math.sin(time*12+k)*.08)*S,.24*S,.16*S,6,col)
+g.restore()}
+box(-.46*S,-.4*S,.92*S,.84*S,25,shine(-.4*S,.84*S,col));g.shadowBlur=0
+box(-.37*S,-.2*S,.74*S,.48*S,15,'#0b0921')
+for(let j of (i%2===1?[0]:[-1,1])){let w=(j?.13:.26)*S;box(j*.16*S-w/2,-.1*S,w,(u.stun>0?.07:.26)*S,6,cat?'#59ffff':'#fff');if(!cat&&u.stun<=0)box(j*.16*S-.045*S,0,.09*S,.12*S,3,'#180c39')}
+g.restore()}
+function label(id,t){if($(id).textContent!=t)$(id).textContent=t}
+function draw(){
+g.drawImage(back,0,0)
+g.save();g.translate(7.5*S,1.5*S);g.rotate(time*2);g.strokeStyle=loot.size?'#836798':'#ffee42';g.lineWidth=S*.12;g.strokeRect(-S*.3,-S*.3,S*.6,S*.6);g.restore()
+g.shadowColor='#12eeff';g.shadowBlur=pixel?0:12
+for(let k of loot){g.save();g.translate((k%15+.5)*S,(Math.floor(k/15)+.5)*S);g.rotate(.785);let w=S*(.26+.035*Math.sin(time*4+k));box(-w/2,-w/2,w,w,2,'#27ede8');box(-w/2,-w/2,w*.5,w*.5,1,'white');g.restore()}
+g.shadowBlur=0;bots.forEach(sprite);sprite(hero,-1)
+if(ring&&ring.t<.45){g.globalAlpha=1-ring.t/.45;g.beginPath();g.arc(ring.p[0]*S,ring.p[1]*S,ring.t*10*S,0,7);g.strokeStyle='#72ffff';g.lineWidth=.14*S;g.stroke();g.globalAlpha=1}
+for(let f of fx)box(f.x*S,f.y*S,f.t*S*.4,f.t*S*.4,2,f.col)
+label('score',String(points).padStart(6,'0'));label('best',String(record).padStart(6,'0'));label('life','♥'.repeat(hp));label('count',loot.size?total-loot.size+'/'+total:'↑ UIT');label('pulse',cool>0?cool.toFixed(1)+' s':'ϟ PULS')}
+let oldMode
+function show(m){
+mode=m;let p=$('panel');p.hidden=m=='play';if(p.hidden)return
+let [title,msg,btn]={ready:[names[lvl],'Veeg of tik op de pijlen. Pak alle kristallen en ga naar de poort bovenaan. Met PULS verdoof je monsters dichtbij.','Speel baan '+(lvl+1)],hit:['Kortsluiting!',hp+' '+(hp==1?'leven':'levens')+' over. Je kristallen blijven bewaard.','Verder'],pause:['Pauze',names[lvl]+' · '+points+' punten','Verder'],next:['Baan gehaald!',points+' punten · +1 leven (max. 3)','Naar '+names[lvl+1]],end:['Game over',points+' punten','Opnieuw'],win:['Finish!',points+' punten','Vanaf baan 1'],maps:['Kies een baan','Een nieuwe baan start met 0 punten.','Terug']}[m]
+p.innerHTML='<h2>'+title+'</h2><p>'+msg+'</p>'+(m=='maps'?'<div id=maps>'+names.map((n,i)=>'<button onclick="fresh('+i+')">'+(i+1)+' '+n+'</button>').join('')+'</div>':'')+'<button id=go>'+btn+'</button>'
+$('go').onclick=()=>{if(m=='maps')return show(oldMode);if(m=='end'||m=='win')return fresh(m=='win'?0:lvl);if(m=='next'){lvl++;hp=Math.min(3,hp+1);board();skin()}tone(650);show('play')}}
+function fresh(i){points=0;hp=3;lvl=i;board();skin();show('ready')}
+$('styleBtn').onclick=()=>{pixel=!pixel;skin()};$('theme').onclick=()=>{pal=(pal+1)%4;skin()}
+$('mapBtn').onclick=()=>{if(mode=='maps')return show(oldMode);oldMode=mode=='play'?'pause':mode;show('maps')}
+$('sound').onclick=()=>{mute=!mute;label('sound',mute?'×':'♫');tone(750)}
+$('pause').onclick=()=>{if(mode=='play')show('pause');else if(mode=='pause')show('play')}
+function turn(d){if(['ready','hit'].includes(mode))show('play');if(mode!='play')return
+if(hero.a!=hero.b&&(hero.d+2)%4==d){[hero.a,hero.b]=[hero.b,hero.a];hero.t=1-hero.t;hero.d=d;want=-1}else want=d}
+document.querySelectorAll('[data-d]').forEach(b=>b.onpointerdown=()=>turn(+b.dataset.d))
+$('pulse').onpointerdown=blast
+let touch
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('button,#panel'))touch=[e.clientX,e.clientY,e.pointerId]})
+document.addEventListener('pointermove',e=>{if(!touch||touch[2]!=e.pointerId)return;let x=e.clientX-touch[0],y=e.clientY-touch[1];if(Math.max(Math.abs(x),Math.abs(y))>12){turn(Math.abs(x)>Math.abs(y)?x>0?1:3:y>0?2:0);touch=[e.clientX,e.clientY,e.pointerId]}})
+for(let ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{if(touch?.[2]==e.pointerId)touch=null})
+onkeydown=e=>{let d=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(d>=0)turn(d);if(e.code=='Space'){e.preventDefault();blast()}if(e.key=='Escape')$('pause').click()}
+document.onvisibilitychange=()=>{if(document.hidden&&mode=='play')show('pause')}
+fresh(0);let last=0
+function frame(t){let dt=Math.min(.05,(t-last)/1000);last=t;time=t/1000;if(mode=='play')tick(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame)
+</script></html>
